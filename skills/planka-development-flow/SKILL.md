@@ -72,10 +72,26 @@ plnk comment list --card <cardId> --output json | jq -r '.data | sort_by(.create
 
 ## Creating tickets
 
+0. **Dedupe before creating.** When deriving tickets from a research report,
+   audit, or review, first list `Inbox` and `Ready` card titles
+   (`plnk card list --list "$LIST_INBOX" --output json | jq -r '.data[].name'`)
+   and match each proposed ticket against them — findings from a prior audit are
+   usually already ticketed. File only the genuinely new work and tell the user
+   which proposals were skipped as duplicates (naming the existing card).
 1. Write the ticket as markdown following the format contract:
    [references/card-format.md](references/card-format.md)
 2. `new-card.sh --title "..." --project <name> --desc file.md [--list inbox|ready]`
    — creates the card, adopts the `Dispatch` field group, sets the `project` field.
+   **"the <repo> project" in a user's phrasing = the dispatcher `project` field value, not a
+   Planka project** — the instance typically holds one Planka project containing the Dispatch
+   Board; never create a new Planka project per repo, and don't treat a project-name `find`
+   miss as "repo unknown". If a repo ticket is filed with raw `plnk card create` (no Dispatch
+   field group, no `project` field), set the `project` field immediately after — otherwise the
+   card sits unclaimed forever once it reaches Ready, with no error.
+   **When the ticket body is a pre-written plan document the user supplies, prefix the
+   card-format headers (Goal/Repo/Ticket) and append the document VERBATIM** — never summarize
+   or trim a plan someone already wrote — then verify byte-for-byte by diffing the source file
+   against `.data.item.description` from the snapshot, not just a non-empty check.
 3. Tickets in **Ready** are the gate: only cards you put there get worked.
 4. **Verify the description actually landed** with `plnk card snapshot <id>`
    (`card get` never shows it; `card create --description` can drop it silently). The description lives at `.data.item.description` in snapshot output — NOT `.data.card`; dump `.data | keys` before concluding it's missing.
@@ -85,6 +101,13 @@ plnk comment list --card <cardId> --output json | jq -r '.data | sort_by(.create
 
 `project` field values must match a `PROJ_<name>_repo` key in the config
 (see below). Cards with unknown projects are skipped (not bounced).
+
+**Non-repo work (lab trials, evaluations, decision memos):** `new-card.sh`
+rejects projects without a `PROJ_` config block — don't invent one. Create the
+card directly instead: `plnk card create --list "$LIST_INBOX" --title "..." --description @file.md`,
+and deliberately skip the Dispatch field group so the dispatcher can never
+claim it. Still follow the card format contract and verify the body with
+`plnk card snapshot <id>` (`.data.item.description`).
 
 ## Config
 
