@@ -102,6 +102,37 @@ plnk comment list --card <cardId> --output json | jq -r '.data | sort_by(.create
 `project` field values must match a `PROJ_<name>_repo` key in the config
 (see below). Cards with unknown projects are skipped (not bounced).
 
+## Epic breakdown and linking child tickets
+
+Planka has **no native card→card parent/child link**. When breaking an epic card
+into implementation tickets, create the linkage manually in both directions:
+
+1. **Child → epic:** every child ticket body carries a `Parent epic: Planka card
+   <epicId>` line in Context (implementers and reviewers read only the body).
+   For a pre-existing ticket that becomes a child, append the line with
+   `plnk card update <id> --description "$(snapshot body + line)"` and verify
+   the full original body survived (diff head and tail, not just non-empty).
+2. **Epic → children:** post one comment on the epic listing each child's card
+   ID, one-line scope, and the staged execution order; a Mermaid graph in the
+   chat reply to the user shows the dependency tree.
+
+**Stage, don't dump.** The dispatcher claims everything in Ready at once, so
+dependencies are enforced by the Ready gate: file the whole breakdown in Inbox,
+release each stage to Ready only when its prerequisites are merged/deployed.
+Users typically want this incrementally — create only the first batch of
+prerequisite tickets (e.g. the decision-gate card plus the repo tickets it
+feeds), get each linked to the epic, and defer filing later-stage tickets until
+the stage before them completes; note deferred items in the epic comment
+instead. Keep each ticket body proportionally short when the user asks for a
+quick stepwise breakdown — the full format contract (Goal/Repo/Context/AC/
+Constraints) still applies, just concisely.
+
+**Runbook vs repo children:** host-action steps inside an epic (deploy + verify
+on a live machine, agent migration) are non-repo cards — `plnk card create`
+directly into Inbox without the Dispatch field group, with the plan written as
+numbered host steps; code work for the same phase is a separate repo card via
+`new-card.sh`. Never let the dispatcher claim a live-host runbook.
+
 **Non-repo work (lab trials, evaluations, decision memos):** `new-card.sh`
 rejects projects without a `PROJ_` config block — don't invent one. Create the
 card directly instead: `plnk card create --list "$LIST_INBOX" --title "..." --description @file.md`,
@@ -171,6 +202,7 @@ Merging early matters for in-flight cards: the dispatcher script executes from t
 
 ## Other skills to use
 - when planning workloads, specifications and tickets with the user load and use the `grill-me` skill
+- before ticketing a network/egress opening, probe the target from the VM via the libvirt gateway IP (`http://192.168.122.1:<port>`) — a service bound 0.0.0.0 on evobox needs no nwfilter change at all (`kwisatz-hermes-vm-egress` skill); downgrade such a ticket to a verification step inside the deploy runbook
 
 ## Prerequisites
 
