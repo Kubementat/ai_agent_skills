@@ -42,8 +42,14 @@ If neither exists the command exits 1 and names both locations.
   `AA rate limit remaining: N` to stderr after every live call.
 - A `429` response includes `Retry-After`; `aa.py` prints it and exits non-zero. Back off —
   do not retry in a loop, the window is fixed and cannot be reset.
-- Pro endpoints (e.g. `/api/v2/language/models`) return **403** on a free key. Only use the
-  `.../free` endpoints and `/data/llms/models`.
+- Pro endpoints (e.g. `/api/v2/language/models`) return **403** on a free key.
+- **Legacy `/data/llms/models` retired 2026-11-04** (now returns `410 Gone`; migration note:
+  artificialanalysis.ai/data-api/migrate-v2-data). `aa.py` handles it: on 410 it falls back to
+  the last cached legacy snapshot (even past TTL), then to v2-free only. Do NOT add the legacy
+  path to new code — the replacement is `/api/v2/language/models/free` (already in use).
+- **Coverage impact:** v2-free alone exposes intelligence/coding indexes for only a subset of
+  rows (~26 of 304 open-weights rows as of 2026-11-05) and no param counts for many models.
+  Treat missing `intelligence_index` as "not scored on free tier", not "low".
 - The free tier has **no** `open_weights` flag, no context window, no parameter counts and no
   `huggingface_url` (Pro-only). Open-weights status and parameter counts are therefore
   *heuristics* in this skill — see [Open-weights heuristic](#open-weights-heuristic).
