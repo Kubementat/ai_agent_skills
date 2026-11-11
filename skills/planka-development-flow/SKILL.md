@@ -72,10 +72,26 @@ plnk comment list --card <cardId> --output json | jq -r '.data | sort_by(.create
 
 ## Creating tickets
 
+0. **Dedupe before creating.** When deriving tickets from a research report,
+   audit, or review, first list `Inbox` and `Ready` card titles
+   (`plnk card list --list "$LIST_INBOX" --output json | jq -r '.data[].name'`)
+   and match each proposed ticket against them — findings from a prior audit are
+   usually already ticketed. File only the genuinely new work and tell the user
+   which proposals were skipped as duplicates (naming the existing card).
 1. Write the ticket as markdown following the format contract:
    [references/card-format.md](references/card-format.md)
 2. `new-card.sh --title "..." --project <name> --desc file.md [--list inbox|ready]`
    — creates the card, adopts the `Dispatch` field group, sets the `project` field.
+   **"the <repo> project" in a user's phrasing = the dispatcher `project` field value, not a
+   Planka project** — the instance typically holds one Planka project containing the Dispatch
+   Board; never create a new Planka project per repo, and don't treat a project-name `find`
+   miss as "repo unknown". If a repo ticket is filed with raw `plnk card create` (no Dispatch
+   field group, no `project` field), set the `project` field immediately after — otherwise the
+   card sits unclaimed forever once it reaches Ready, with no error.
+   **When the ticket body is a pre-written plan document the user supplies, prefix the
+   card-format headers (Goal/Repo/Ticket) and append the document VERBATIM** — never summarize
+   or trim a plan someone already wrote — then verify byte-for-byte by diffing the source file
+   against `.data.item.description` from the snapshot, not just a non-empty check.
 3. Tickets in **Ready** are the gate: only cards you put there get worked.
 4. **Verify the description actually landed** with `plnk card snapshot <id>`
    (`card get` never shows it; `card create --description` can drop it silently). The description lives at `.data.item.description` in snapshot output — NOT `.data.card`; dump `.data | keys` before concluding it's missing.
@@ -85,6 +101,44 @@ plnk comment list --card <cardId> --output json | jq -r '.data | sort_by(.create
 
 `project` field values must match a `PROJ_<name>_repo` key in the config
 (see below). Cards with unknown projects are skipped (not bounced).
+
+## Epic breakdown and linking child tickets
+
+Planka has **no native card→card parent/child link**. When breaking an epic card
+into implementation tickets, create the linkage manually in both directions:
+
+1. **Child → epic:** every child ticket body carries a `Parent epic: Planka card
+   <epicId>` line in Context (implementers and reviewers read only the body).
+   For a pre-existing ticket that becomes a child, append the line with
+   `plnk card update <id> --description "$(snapshot body + line)"` and verify
+   the full original body survived (diff head and tail, not just non-empty).
+2. **Epic → children:** post one comment on the epic listing each child's card
+   ID, one-line scope, and the staged execution order; a Mermaid graph in the
+   chat reply to the user shows the dependency tree.
+
+**Stage, don't dump.** The dispatcher claims everything in Ready at once, so
+dependencies are enforced by the Ready gate: file the whole breakdown in Inbox,
+release each stage to Ready only when its prerequisites are merged/deployed.
+Users typically want this incrementally — create only the first batch of
+prerequisite tickets (e.g. the decision-gate card plus the repo tickets it
+feeds), get each linked to the epic, and defer filing later-stage tickets until
+the stage before them completes; note deferred items in the epic comment
+instead. Keep each ticket body proportionally short when the user asks for a
+quick stepwise breakdown — the full format contract (Goal/Repo/Context/AC/
+Constraints) still applies, just concisely.
+
+**Runbook vs repo children:** host-action steps inside an epic (deploy + verify
+on a live machine, agent migration) are non-repo cards — `plnk card create`
+directly into Inbox without the Dispatch field group, with the plan written as
+numbered host steps; code work for the same phase is a separate repo card via
+`new-card.sh`. Never let the dispatcher claim a live-host runbook.
+
+**Non-repo work (lab trials, evaluations, decision memos):** `new-card.sh`
+rejects projects without a `PROJ_` config block — don't invent one. Create the
+card directly instead: `plnk card create --list "$LIST_INBOX" --title "..." --description @file.md`,
+and deliberately skip the Dispatch field group so the dispatcher can never
+claim it. Still follow the card format contract and verify the body with
+`plnk card snapshot <id>` (`.data.item.description`).
 
 ## Config
 
@@ -148,6 +202,7 @@ Merging early matters for in-flight cards: the dispatcher script executes from t
 
 ## Other skills to use
 - when planning workloads, specifications and tickets with the user load and use the `grill-me` skill
+- before ticketing a network/egress opening, probe the target from the VM via the libvirt gateway IP (`http://192.168.122.1:<port>`) — a service bound 0.0.0.0 on evobox needs no nwfilter change at all (`kwisatz-hermes-vm-egress` skill); downgrade such a ticket to a verification step inside the deploy runbook
 
 ## Prerequisites
 

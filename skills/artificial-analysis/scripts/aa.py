@@ -315,7 +315,30 @@ class Client:
 
     def load_models(self):
         """Joined model list from the legacy and free-v2 endpoints (join on id)."""
-        legacy = self._endpoint_payload(LEGACY_MODELS_PATH)
+        try:
+            legacy = self._endpoint_payload(LEGACY_MODELS_PATH)
+        except AAError as exc:
+            # Legacy /data/* endpoints retired 2026-11-04 (HTTP 410 Gone).
+            # Fallback 1: the last cached legacy snapshot, even if stale —
+            # it carries intelligence/param fields the free v2 tier lacks.
+            legacy = []
+            try:
+                raw = json.loads(
+                    self._cache_file(LEGACY_MODELS_PATH, None).read_text(
+                        encoding="utf-8"))
+                if isinstance(raw, dict) and "data" in raw:
+                    legacy = raw["data"] or []
+            except (OSError, ValueError):
+                pass
+            if legacy:
+                self.stderr.write(
+                    "Note: legacy models endpoint down (%s); using stale "
+                    "cache snapshot (%d models)\n" % (exc, len(legacy)))
+            else:
+                # Fallback 2: v2-free only (name/creator/release/intel when
+                # exposed; param counts from the model-name heuristics).
+                self.stderr.write("Warning: legacy models endpoint unavailable "
+                                  "(%s); continuing with v2-free only\n" % exc)
         v2_pages = self._v2_pages()
         v2 = []
         version = None
